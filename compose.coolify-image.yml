@@ -1,0 +1,48 @@
+# Variante para Coolify: "Docker Compose Empty" con imagen ya publicada.
+#
+# 1. Publica la imagen una vez (ver COOLIFY.md):
+#      docker buildx build --platform linux/amd64 \
+#        -t ghcr.io/TU_USUARIO/claude-code:latest --push .
+# 2. En Coolify: + New -> Docker Compose Empty -> pega este archivo.
+# 3. Define CLAUDE_IMAGE y el resto de variables del proyecto.
+#
+# Un recurso por proyecto: Coolify aisla contenedores y volumenes por recurso,
+# aunque el compose sea identico. Ver COOLIFY.md.
+
+services:
+  claude:
+    image: ${CLAUDE_IMAGE:?Define CLAUDE_IMAGE, ej. ghcr.io/usuario/claude-code:latest}
+    init: true
+    working_dir: /workspace
+    restart: unless-stopped
+    command: ["sleep", "infinity"]
+    healthcheck:
+      test: ["CMD", "claude", "--version"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    environment:
+      REPO_URL: ${REPO_URL:?Define REPO_URL para este recurso}
+      REPO_BRANCH: ${REPO_BRANCH:-main}
+      GIT_AUTHOR_NAME: ${GIT_AUTHOR_NAME:-}
+      GIT_AUTHOR_EMAIL: ${GIT_AUTHOR_EMAIL:-}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GH_TOKEN: ${GH_TOKEN:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+      CLAUDE_CONFIG_DIR: /home/claude/.claude
+      DISABLE_AUTOUPDATER: "1"
+      ENABLE_FIREWALL: ${ENABLE_FIREWALL:-1}
+      TERM: xterm-256color
+    volumes:
+      - workspace:/workspace
+      - claude-config:/home/claude/.claude
+      - npm-cache:/home/claude/.npm
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+
+volumes:
+  workspace:
+  claude-config:
+  npm-cache:

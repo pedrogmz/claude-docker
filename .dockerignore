@@ -1,0 +1,6 @@
+# El contexto de build solo necesita estos archivos; evita mandar envs con
+# tokens al daemon de Docker.
+*
+!Dockerfile
+!entrypoint.sh
+!init-firewall.sh

@@ -1,0 +1,74 @@
+# Claude Code en Docker: una instancia aislada por proyecto.
+#
+# Uso rapido (desde este directorio):
+#   docker compose --env-file projects/visual-studio-code.env up -d --build
+#   docker compose --env-file projects/visual-studio-code.env exec claude claude
+#
+# PROJECT_NAME define el nombre del proyecto de Compose, asi que cada proyecto
+# obtiene su propio contenedor y sus propios volumenes (workspace, config de
+# Claude y cache de npm). El repo se clona dentro del volumen en el primer
+# arranque; ver entrypoint.sh.
+
+name: claude-${PROJECT_NAME:?Define PROJECT_NAME en el env-file}
+
+services:
+  claude:
+    build:
+      context: .
+      args:
+        NODE_VERSION: ${NODE_VERSION:-22}
+        CLAUDE_CODE_VERSION: ${CLAUDE_CODE_VERSION:-latest}
+        USER_UID: ${USER_UID:-1000}
+        USER_GID: ${USER_GID:-1000}
+    image: claude-code:${PROJECT_NAME}
+    init: true
+    stdin_open: true
+    tty: true
+    working_dir: /workspace
+    restart: unless-stopped
+    # Mantiene la instancia viva para entrar con `docker compose exec`.
+    # Para una sesion puntual: `docker compose run --rm claude claude`.
+    command: ["sleep", "infinity"]
+    environment:
+      PROJECT_NAME: ${PROJECT_NAME:-}
+      REPO_URL: ${REPO_URL:-}
+      REPO_BRANCH: ${REPO_BRANCH:-}
+      GIT_AUTHOR_NAME: ${GIT_AUTHOR_NAME:-}
+      GIT_AUTHOR_EMAIL: ${GIT_AUTHOR_EMAIL:-}
+      # Token de GitHub: se usa como credential helper de git y por `gh`.
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GH_TOKEN: ${GH_TOKEN:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+      CLAUDE_CONFIG_DIR: /home/claude/.claude
+      DISABLE_AUTOUPDATER: "1"
+      # 1 = solo permite los dominios que Claude/git/npm necesitan.
+      # 0 = sin filtro de salida (util si hay proxy corporativo o DNS raro).
+      ENABLE_FIREWALL: ${ENABLE_FIREWALL:-1}
+      TERM: xterm-256color
+    volumes:
+      # Repo clonado y todo el trabajo de Claude: aislado del host.
+      - workspace:/workspace
+      # Login, sesiones y ajustes de Claude Code (persisten entre reinicios).
+      - claude-config:/home/claude/.claude
+      # Cache de npm del contenedor.
+      - npm-cache:/home/claude/.npm
+      # Opcional: reutilizar las claves SSH del host. Define SSH_DIR en el
+      # env-file con una ruta absoluta (ej. C:/Users/TU_USUARIO/.ssh).
+      # - ${SSH_DIR}:/home/claude/.ssh:ro
+      # Opcional: trabajar directamente sobre un checkout del host en lugar de
+      # clonar. Define HOST_WORKSPACE con una ruta absoluta.
+      # - ${HOST_WORKSPACE}:/workspace
+      # Opcional: para usar el Docker del host instala antes el CLI en la
+      # imagen (no viene incluido) y monta el socket. Equivale a dar control
+      # sobre el host.
+      # - /var/run/docker.sock:/var/run/docker.sock
+    # Necesarias para init-firewall.sh (ENABLE_FIREWALL=1).
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+
+volumes:
+  workspace:
+  claude-config:
+  npm-cache:
