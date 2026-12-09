@@ -69,6 +69,8 @@ RUN userdel --remove node 2>/dev/null || true \
 
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY init-firewall.sh /usr/local/bin/init-firewall.sh
+# Memoria que el entrypoint instala en el volumen de config de Claude.
+COPY claude-memory.md /opt/claude-docker/CLAUDE.md
 RUN chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/init-firewall.sh \
     && printf 'claude ALL=(root) NOPASSWD: /usr/local/bin/init-firewall.sh\n' \
         > /etc/sudoers.d/claude-firewall \

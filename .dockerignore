@@ -4,3 +4,4 @@
 !Dockerfile
 !entrypoint.sh
 !init-firewall.sh
+!claude-memory.md

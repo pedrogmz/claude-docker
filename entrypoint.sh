@@ -13,6 +13,25 @@ set -euo pipefail
 
 log() { printf '[entrypoint] %s\n' "$*"; }
 
+# Instala la guia del entorno como memoria de usuario de Claude Code. Se
+# refresca en cada arranque para que los cambios de imagen lleguen solos, pero
+# se conserva cualquier CLAUDE.md propio mediante un import.
+install_claude_memory() {
+    local src=/opt/claude-docker/CLAUDE.md
+    [ -f "$src" ] || return 0
+    local dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+    local doc="$dir/CLAUDE.DOCKER.md"
+    local main="$dir/CLAUDE.md"
+    mkdir -p "$dir"
+    cp "$src" "$doc"
+    if [ ! -f "$main" ]; then
+        printf '@CLAUDE.DOCKER.md\n' > "$main"
+    elif ! grep -qxF '@CLAUDE.DOCKER.md' "$main"; then
+        printf '\n# Entorno (claude-docker)\n@CLAUDE.DOCKER.md\n' >> "$main"
+    fi
+    log "memoria de Claude actualizada en ${doc}"
+}
+
 add_safe_dir() {
     local dir="$1"
     [ -d "$dir" ] || return 0
@@ -106,6 +125,8 @@ fi
 if [ -z "${REPOS:-}" ] && [ -z "${REPO_URL:-}" ]; then
     log "sin REPOS ni REPO_URL: se usa /workspace tal cual (p. ej. bind mount)"
 fi
+
+install_claude_memory
 
 # Firewall de salida opcional. El usuario "claude" solo puede lanzar este
 # script por sudo (ver Dockerfile); requiere cap_add NET_ADMIN/NET_RAW.

@@ -21,6 +21,7 @@ claude-docker/
 │                                #   + .NET SDK + Chromium (WebGPU)
 ├─ entrypoint.sh                 # clona el repo (o varios), prepara git y reenvios
 ├─ init-firewall.sh              # firewall de egreso (opcional)
+├─ claude-memory.md              # memoria de entorno que se instala en ~/.claude
 ├─ COOLIFY.md                    # guia de despliegue en Coolify
 ├─ projects/
 │  ├─ visual-studio-code.env     # ejemplo de configuracion de un proyecto
@@ -259,6 +260,21 @@ chromium --headless=new --no-sandbox --disable-dev-shm-usage \
   --enable-unsafe-webgpu --use-angle=swiftshader --enable-unsafe-swiftshader \
   --virtual-time-budget=8000 --dump-dom http://localhost:8085
 ```
+
+## Memoria del entorno
+
+Claude Code carga `~/.claude/CLAUDE.md` en todas las sesiones. El entrypoint
+copia `claude-memory.md` a `~/.claude/CLAUDE.DOCKER.md` y añade un import
+`@CLAUDE.DOCKER.md` a `CLAUDE.md`, así que:
+
+- la guía de herramientas (Node, .NET, Chromium, `FORWARD_PORTS`, firewall) se
+  refresca en cada redeploy sin que tengas que pegarla en el chat;
+- si ya tienes tu propio `CLAUDE.md` en ese volumen, se conserva y solo se le
+  añade la línea de import.
+
+Edita `claude-memory.md` si quieres cambiar lo que Claude sabe del contenedor.
+Los detalles de cada proyecto (servicios, comandos) van mejor en un `CLAUDE.md`
+dentro del repo, que Claude carga al entrar en esa carpeta.
 
 ## Firewall de egreso
 
