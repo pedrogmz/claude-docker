@@ -1,0 +1,16 @@
+# Override para trabajar sobre una carpeta del host en lugar de un volumen.
+#
+# Uso (desde este directorio):
+#   docker compose -f docker-compose.yml -f docker-compose.host.yml \
+#     --env-file projects/kryonmu.env up -d --build
+#   docker compose -f docker-compose.yml -f docker-compose.host.yml \
+#     --env-file projects/kryonmu.env exec claude claude
+#
+# HOST_WORKSPACE debe ser una ruta absoluta del host. Se monta como /workspace
+# y sustituye el volumen "workspace" del compose base, asi que los cambios que
+# haga Claude se ven directamente en el host. En Windows usa barras normales:
+#   HOST_WORKSPACE=C:/Users/TU_USUARIO/Documents/KryonMU
+services:
+  claude:
+    volumes:
+      - ${HOST_WORKSPACE:?Define HOST_WORKSPACE con una ruta absoluta del host}:/workspace

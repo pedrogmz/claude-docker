@@ -4,6 +4,9 @@ Una instancia de Claude Code por proyecto, aislada del host. El repositorio del
 proyecto se clona dentro de un volumen propio y Claude trabaja ahí; para sacar
 los cambios se hace commit y push desde el contenedor.
 
+También puedes montar una carpeta con varios repos y trabajar en todos desde una
+sola instancia (ver [Varios repos en una sola instancia](#varios-repos-en-una-sola-instancia)).
+
 Para desplegarlo en un servidor con **Coolify**, ver [COOLIFY.md](COOLIFY.md).
 
 ## Estructura
@@ -11,14 +14,17 @@ Para desplegarlo en un servidor con **Coolify**, ver [COOLIFY.md](COOLIFY.md).
 ```
 claude-docker/
 ├─ docker-compose.yml            # uso local (una instancia por proyecto)
+├─ docker-compose.host.yml       # override: montar una carpeta del host
 ├─ docker-compose.coolify.yml    # Coolify: build desde Git
 ├─ compose.coolify-image.yml     # Coolify: imagen ya publicada
 ├─ Dockerfile                    # node 22 + Claude Code + git/gh/iptables
-├─ entrypoint.sh                 # clona el repo y prepara git
+│                                #   + .NET SDK + Chromium (WebGPU)
+├─ entrypoint.sh                 # clona el repo (o varios), prepara git y reenvios
 ├─ init-firewall.sh              # firewall de egreso (opcional)
 ├─ COOLIFY.md                    # guia de despliegue en Coolify
 ├─ projects/
-│  └─ visual-studio-code.env     # ejemplo de configuracion de un proyecto
+│  ├─ visual-studio-code.env     # ejemplo de configuracion de un proyecto
+│  └─ kryonmu.env                # ejemplo: varios repos montados del host
 └─ .dockerignore
 ```
 
@@ -79,7 +85,8 @@ docker compose --env-file projects/mi-proyecto.env exec claude claude
 
 Cada `PROJECT_NAME` crea su propio contenedor, su propio workspace clonado y su
 propia configuración de Claude. Repite el proceso para tantos proyectos como
-necesites.
+necesites. Si lo que quieres es trabajar en varios repos desde **una sola**
+instancia, salta a [Varios repos en una sola instancia](#varios-repos-en-una-sola-instancia).
 
 ## Autenticación
 
@@ -130,7 +137,10 @@ borrarlos: añade `-v` (destructivo).
 
 ## Git
 
-- `entrypoint.sh` clona `REPO_URL` en `/workspace` solo si el volumen está vacío.
+- `entrypoint.sh` clona `REPO_URL` en `/workspace` o cada entrada de `REPOS` en
+  `/workspace/<nombre>`, solo si esa carpeta aún no tiene un checkout. Con
+  `HOST_WORKSPACE` no clona nada: usa la carpeta montada tal cual.
+- `REPO_SUBMODULES=1` añade `--recurse-submodules` (necesario para `mu-main`).
 - `GIT_AUTHOR_NAME` / `GIT_AUTHOR_EMAIL` configuran la identidad de los commits.
 - `GITHUB_TOKEN` se usa como credential helper HTTPS y por `gh`, sin escribirlo
   a disco. Para repos privados por SSH, descomenta el volumen de `${SSH_DIR}` en
@@ -138,22 +148,117 @@ borrarlos: añade `-v` (destructivo).
 - El env de ejemplo apunta a `microsoft/vscode`, que es público: el clone
   inicial funciona sin token; el token solo hace falta para push/PRs con `gh`.
 
-Flujo típico: Claude trabaja en `/workspace`, hace commit en una rama y push.
-Luego haces `git pull` en tu copia del host (o abres un PR).
+Flujo típico: Claude trabaja en la carpeta del proyecto (`/workspace` o
+`/workspace/<nombre>` con `REPOS`), hace commit en una rama y push. Luego haces
+`git pull` en tu copia del host (o abres un PR). Con `HOST_WORKSPACE` los cambios
+ya están en el host y solo queda commitear/pushear desde dentro o desde fuera.
 
-## Trabajar sobre el checkout del host
+## Varios repos en una sola instancia
 
-Si prefieres que Claude edite directamente tu carpeta (por ejemplo para usar el
-IDE del host), descomenta en `docker-compose.yml`:
+Hay dos formas. La primera es la recomendada si los proyectos se referencian
+entre sí o necesitan archivos que no están en Git; la segunda sirve para un
+entorno limpio y reproducible.
 
-```yaml
-- ${HOST_WORKSPACE}:/workspace
+### Opción A: montar una carpeta del host (varios repos a la vez)
+
+Útil cuando ya tienes los repos clonados y quieres que Claude vea la misma
+estructura que tú. En `KryonMU`, por ejemplo, los proyectos se necesitan como
+hermanos: `open-mu-browser-proxy` compila desde `../open-mu/src` y
+`mu-main/build-wasm.ps1` lee `../kryon-client-private-data` por defecto.
+
+El repo incluye `projects/kryonmu.env` como ejemplo. Ajusta `HOST_WORKSPACE` a
+tu ruta:
+
+```dotenv
+PROJECT_NAME=kryonmu
+HOST_WORKSPACE=C:/Users/Poisson/Documents/KryonMU
+REPO_URL=
+GIT_AUTHOR_NAME=Tu Nombre
+GIT_AUTHOR_EMAIL=tu@email.com
+ENABLE_FIREWALL=1
 ```
 
-y define en el env una ruta absoluta a tu checkout, por ejemplo
-`HOST_WORKSPACE=C:/ruta/a/tu/proyecto`. En ese modo `REPO_URL` puede quedarse
-vacío. Ojo: en Windows el bind mount es más lento y los permisos se mapean de
-forma distinta.
+Levántalo con el override, que sustituye el volumen `workspace` por el bind
+mount:
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.host.yml `
+  --env-file projects/kryonmu.env up -d --build
+
+docker compose -f docker-compose.yml -f docker-compose.host.yml `
+  --env-file projects/kryonmu.env exec claude claude
+```
+
+Dentro del contenedor, `/workspace` es tu carpeta:
+
+```
+/workspace/open-mu
+/workspace/mu-main
+/workspace/open-mu-browser-proxy
+/workspace/kryon-client-private-data
+```
+
+Ventajas: no hay que clonar ni copiar nada, se conservan `.env`, certificados,
+WASM compilado, `node_modules`, etc., y Claude puede trabajar en los tres
+proyectos en la misma sesión. Ten en cuenta que Claude ve **todo** lo que haya en
+esa carpeta (incluidos datos privados y logs) y que en Windows el bind mount es
+más lento que un volumen. El firewall sigue activo.
+
+### Opción B: clonar varios repos en subcarpetas
+
+Si prefieres un workspace limpio dentro del volumen, define `REPOS` en el env en
+lugar de `REPO_URL`:
+
+```dotenv
+PROJECT_NAME=kryonmu
+REPOS="open-mu=https://github.com/pedrogmz/open-mu.git mu-main=https://github.com/pedrogmz/mu-main.git open-mu-browser-proxy=https://github.com/pedrogmz/open-mu-browser-proxy.git"
+REPO_BRANCH=main
+REPO_SUBMODULES=1
+```
+
+El entrypoint los clona en `/workspace/open-mu`, `/workspace/mu-main` y
+`/workspace/open-mu-browser-proxy`. Formato de cada entrada:
+`[nombre=]url[|rama]`; si omites el nombre se usa el del repo. `REPO_SUBMODULES=1`
+es necesario para `mu-main`.
+
+Limitación: solo se clona lo que está en Git. No tendrás el `.env` del proxy,
+`certs/`, el WASM compilado, `node_modules/` ni `kryon-client-private-data`; si
+los necesitas, usa la Opción A. `REPOS` y `REPO_URL` no se combinan: si defines
+`REPOS`, `REPO_URL` se ignora.
+
+## Herramientas para proyectos (.NET y navegador)
+
+La imagen no es solo para editar texto: incluye lo necesario para compilar y
+probar proyectos reales dentro del contenedor.
+
+- **.NET SDK** (`DOTNET_SDK_CHANNEL`, por defecto `10.0`). Permite
+  `dotnet restore/build/test` sin instalar nada más. El paquete se cachea en el
+  volumen `nuget-cache`.
+- **Chromium headless** (`/usr/bin/chromium`) con SwiftShader, suficiente para
+  WebGPU sin GPU real. `BROWSER_PATH` apunta ahí por defecto.
+- **PostgreSQL client** (`psql`) y `socat` para diagnosticar y reenviar puertos.
+
+### Probar un cliente web desde el contenedor
+
+WebGPU solo existe en contextos seguros (`https://` o `localhost`). Si el
+servicio web vive en otra red Docker, reenvía su puerto a loopback:
+
+```dotenv
+FORWARD_PORTS=8085=proxy:8085 8090=openmu:8080
+```
+
+El entrypoint arranca `socat` y el navegador puede abrir
+`http://localhost:8085`. En Linux, Chromium usa por defecto
+`--enable-unsafe-webgpu --use-angle=swiftshader --enable-unsafe-swiftshader`;
+en Windows los scripts usan Edge con D3D11.
+
+Ejemplo mínimo de comprobación de WebGPU:
+
+```sh
+chromium --headless=new --no-sandbox --disable-dev-shm-usage \
+  --enable-unsafe-webgpu --use-angle=swiftshader --enable-unsafe-swiftshader \
+  --virtual-time-budget=8000 --dump-dom http://localhost:8085
+```
 
 ## Firewall de egreso
 
@@ -177,3 +282,8 @@ compose. Si usas un proxy corporativo o un mirror de npm, ponlo a `0`.
   ellos, `git commit` dentro del contenedor fallará.
 - Los volúmenes son por proyecto: `claude-<PROJECT_NAME>_workspace`,
   `claude-<PROJECT_NAME>_claude-config` y `claude-<PROJECT_NAME>_npm-cache`.
+  Con `docker-compose.host.yml` el volumen `workspace` no se usa: el trabajo
+  queda directamente en la carpeta del host.
+- En modo bind mount, si Claude no puede escribir, revisa los permisos de la
+  carpeta compartida en Docker Desktop. En Linux, alinea `USER_UID`/`USER_GID`
+  con tu usuario del host.

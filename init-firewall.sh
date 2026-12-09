@@ -53,7 +53,10 @@ for domain in \
     sentry.io \
     raw.githubusercontent.com \
     codeload.github.com \
-    objects.githubusercontent.com; do
+    objects.githubusercontent.com \
+    api.nuget.org \
+    globalcdn.nuget.org \
+    www.nuget.org; do
     echo "[firewall] resolviendo $domain"
     ips=$(dig +noall +answer A "$domain" | awk '$4 == "A" {print $5}')
     if [ -z "$ips" ]; then
@@ -67,7 +70,17 @@ for domain in \
     done <<< "$ips"
 done
 
-# Permite la red del host (DNS de Docker y servicios locales).
+# Permite las redes Docker a las que esta unido el contenedor (la red de su
+# propio recurso y cualquier red compartida, como kryonmu-dev). Asi puede
+# alcanzar servicios hermanos por nombre: proxy, postgres, openmu...
+while read -r iface_subnet; do
+    [ -n "$iface_subnet" ] || continue
+    echo "[firewall] permitiendo red local ${iface_subnet}"
+    iptables -A INPUT -s "$iface_subnet" -j ACCEPT
+    iptables -A OUTPUT -d "$iface_subnet" -j ACCEPT
+done < <(ip -o -f inet addr show scope global | awk '{print $4}')
+
+# La puerta de enlace del host (DNS de Docker y servicios publicados en el host).
 HOST_IP=$(ip route | grep default | cut -d" " -f3)
 [ -n "$HOST_IP" ] || { echo "[firewall] ERROR: no se detecto la IP del host"; exit 1; }
 HOST_NETWORK=$(echo "$HOST_IP" | sed "s/\.[0-9]*$/.0\/24/")

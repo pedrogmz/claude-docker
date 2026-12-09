@@ -2,7 +2,9 @@
 
 Coolify no es una IDE: despliega el contenedor y tú entras por el **Terminal**
 del recurso (o por SSH al servidor). El patrón es **un recurso de Coolify por
-proyecto**, cada uno con su propio `REPO_URL` y sus propios volúmenes.
+proyecto**, cada uno con su propio `REPO_URL` y sus propios volúmenes. Si
+necesitas varios repos dentro del mismo contenedor, usa `REPOS` (ver
+[Varios repos en un mismo recurso](#varios-repos-en-un-mismo-recurso)).
 
 ```
 Coolify
@@ -190,12 +192,98 @@ Reconstruye y publica una nueva imagen (mejor con un tag de versión, no solo
 
 ---
 
+## Varios repos en un mismo recurso
+
+Coolify no puede montar una carpeta del host, pero `REPOS` sí funciona dentro de
+un recurso: cada repo se clona en `/workspace/<nombre>`.
+
+```dotenv
+PROJECT_NAME=kryonmu
+REPOS=open-mu=https://github.com/pedrogmz/open-mu.git mu-main=https://github.com/pedrogmz/mu-main.git open-mu-browser-proxy=https://github.com/pedrogmz/open-mu-browser-proxy.git
+REPO_BRANCH=main
+REPO_SUBMODULES=1
+```
+
+Deja `REPO_URL` vacío (si defines `REPOS`, se ignora `REPO_URL`). Formato de
+cada entrada: `[nombre=]url[|rama]`.
+
+Limitaciones:
+
+- Solo tendrás lo que está en Git. No habrá `.env`, certificados, WASM
+  compilado, `node_modules` ni carpetas de datos privadas.
+- Si el proyecto los necesita (es el caso de `open-mu-browser-proxy` +
+  `mu-main` + `kryon-client-private-data`), trabaja en local con
+  `docker-compose.host.yml`, o prepara una imagen/repo que incluya esos datos.
+- Para aislamiento real entre proyectos, sigue usando un recurso por proyecto.
+
+## Stack de desarrollo compartido (red `kryonmu-dev`)
+
+Patrón para que Claude compile y pruebe un proyecto que necesita servicios
+aparte (base de datos, servidor, proxy) sin montar el socket de Docker.
+
+```
+Coolify / proyecto KryonMU / entorno development
+├─ Recurso "kryonmu-dev"  (Docker Compose, repo open-mu)
+│    postgres + openmu (build desde src/) + proxy (imagen GHCR)
+│    red externa: kryonmu-dev
+└─ Recurso "claude-docker:mu-main-fork" (este repo)
+     red: <su red> + kryonmu-dev
+```
+
+1. **Crea la red una vez** en el servidor (SSH):
+
+   ```sh
+   docker network create kryonmu-dev
+   ```
+
+2. **Crea el recurso del stack de desarrollo** con el compose del repo
+   `open-mu` (`docker-compose.dev.coolify.yml`). Ese archivo construye `openmu`
+   en el servidor, usa un volumen `pgdata-dev` propio y publica la imagen del
+   proxy desde GHCR con un tag inmutable (`PROXY_TAG`). No reutiliza el
+   `pgdata` ni las credenciales de producción.
+
+3. **Conecta el recurso de Claude** a la misma red. En `docker-compose.coolify.yml`
+   ya está el bloque `networks.dev` (nombre configurable con `DEV_NETWORK`,
+   por defecto `kryonmu-dev`). Define además:
+
+   ```dotenv
+   DEV_NETWORK=kryonmu-dev
+   FORWARD_PORTS=8085=proxy:8085 8090=openmu:8080
+   ```
+
+   Con eso, dentro del contenedor:
+
+   ```sh
+   curl http://proxy:8085/healthz
+   curl http://openmu:8080
+   # Usuario/clave: SERVICE_USER_POSTGRES / SERVICE_PASSWORD_POSTGRES del
+   # recurso dev (pestaña Environment Variables de Coolify).
+   psql -h postgres -U <SERVICE_USER_POSTGRES> -d openmu
+   ```
+
+   y el navegador abre `http://localhost:8085` (contexto seguro, con WebGPU)
+   aunque el proxy viva en otra red.
+
+4. **Redeploy** del recurso de Claude para reconstruir la imagen (trae .NET SDK
+   y Chromium). No hace falta `docker.sock`: Claude no levanta el stack, solo lo
+   consume.
+
+El firewall de egreso permite las subredes de las redes Docker a las que está
+unido el contenedor y los dominios de NuGet, así que `dotnet restore` funciona
+sin abrir la salida a Internet.
+
+> Si no usas esta red, borra el bloque `networks` del servicio y la sección
+> `networks` del final de `docker-compose.coolify.yml`; si no, el deploy falla
+> porque la red externa no existe.
+
 ## Variables de referencia
 
 | Variable | Obligatoria | Para qué |
 | --- | --- | --- |
-| `REPO_URL` | Sí | Repo que se clona en `/workspace`. |
-| `REPO_BRANCH` | No (`main`) | Rama inicial del clone. |
+| `REPO_URL` | Sí (o `REPOS`) | Repo que se clona en `/workspace`. |
+| `REPOS` | Sí (o `REPO_URL`) | Varios repos en `/workspace/<nombre>`; formato `[nombre=]url[|rama]`. |
+| `REPO_BRANCH` | No (`main`) | Rama inicial del clone (se aplica a `REPO_URL` y a `REPOS`). |
+| `REPO_SUBMODULES` | No (`0`) | `1` clona también los submódulos (necesario para `mu-main`). |
 | `GIT_AUTHOR_NAME` / `GIT_AUTHOR_EMAIL` | Recomendado | Identidad de los commits; sin esto `git commit` falla. |
 | `CLAUDE_CODE_OAUTH_TOKEN` | Una de las dos | Token de larga duración de tu plan. |
 | `ANTHROPIC_API_KEY` | Una de las dos | Facturación por API. |
@@ -204,7 +292,11 @@ Reconstruye y publica una nueva imagen (mejor con un tag de versión, no solo
 | `CLAUDE_IMAGE` | Solo Opción B | Imagen publicada. |
 | `CLAUDE_CODE_VERSION` | No | Solo Opción A; versión de Claude a instalar en build. |
 | `NODE_VERSION` | No (`22`) | Solo Opción A. |
+| `DOTNET_SDK_CHANNEL` | No (`10.0`) | Canal del SDK de .NET a instalar. |
 | `USER_UID` / `USER_GID` | No (`1000`) | Solo Opción A; normalmente no hace falta en Coolify. |
+| `DEV_NETWORK` | No (`kryonmu-dev`) | Red Docker externa compartida con el stack de desarrollo. |
+| `FORWARD_PORTS` | No | `puerto=host:puerto` para el navegador; p. ej. `8085=proxy:8085`. |
+| `BROWSER_PATH` | No (`/usr/bin/chromium`) | Binario que usan los scripts E2E. |
 
 Marca como **Locked** al menos: `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`,
 `GITHUB_TOKEN` y `GH_TOKEN`.
