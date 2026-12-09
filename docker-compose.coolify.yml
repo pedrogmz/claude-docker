@@ -61,6 +61,11 @@ services:
       - claude-config:/home/claude/.claude
       - npm-cache:/home/claude/.npm
       - nuget-cache:/home/claude/.nuget/packages
+      # Carpeta del host compartida con el proxy de kryonmu-dev: el cliente WASM
+      # que publica mu-main/scripts/publish-wasm-dev.sh. Creala una vez en el
+      # host con permisos para el UID de claude:
+      #   mkdir -p /data/kryonmu-dev/wasm-client && chown 1000:1000 /data/kryonmu-dev/wasm-client
+      - /data/kryonmu-dev/wasm-client:/wasm-client
     # Red compartida con el stack de desarrollo (KryonMU). Creala una vez en el
     # host con `docker network create kryonmu-dev`. Si no la usas, borra este
     # bloque y la seccion `networks` del final.
