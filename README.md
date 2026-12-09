@@ -250,14 +250,21 @@ FORWARD_PORTS=8085=proxy:8085 8090=openmu:8080
 
 El entrypoint arranca `socat` y el navegador puede abrir
 `http://localhost:8085`. En Linux, Chromium usa por defecto
-`--enable-unsafe-webgpu --use-angle=swiftshader --enable-unsafe-swiftshader`;
-en Windows los scripts usan Edge con D3D11.
+`--enable-unsafe-webgpu --use-angle=swiftshader --enable-unsafe-swiftshader
+--enable-features=Vulkan --use-vulkan=swiftshader`; en Windows los scripts usan Edge con D3D11.
+
+Los dos flags de Vulkan son obligatorios para pintar en un canvas WebGPU: sin
+ellos el primer frame presentado falla (`Could not find
+SharedImageBackingFactory ... WebgpuSwapChainTexture`) y la página pierde todos
+sus dispositivos WebGPU. `requestAdapter()` sigue funcionando, así que una
+prueba sin canvas no lo detecta.
 
 Ejemplo mínimo de comprobación de WebGPU:
 
 ```sh
 chromium --headless=new --no-sandbox --disable-dev-shm-usage \
   --enable-unsafe-webgpu --use-angle=swiftshader --enable-unsafe-swiftshader \
+  --enable-features=Vulkan --use-vulkan=swiftshader \
   --virtual-time-budget=8000 --dump-dom http://localhost:8085
 ```
 
