@@ -33,6 +33,17 @@ FORWARD_PORTS="8085=proxy:8085 8090=openmu:8080"
 Asi el navegador abre `http://localhost:8085` y conserva WebGPU. Los scripts
 E2E suelen usar Chromium por CDP en el puerto 9222; ejecutalos de uno en uno.
 
+Para pintar en un canvas WebGPU, lanza Chromium con estos flags:
+
+```sh
+--enable-unsafe-webgpu --use-angle=swiftshader --enable-unsafe-swiftshader \
+--enable-features=Vulkan --use-vulkan=swiftshader
+```
+
+Sin los dos ultimos, `requestAdapter()` funciona, pero el primer frame
+presentado falla (`Could not find SharedImageBackingFactory`) y la pagina
+pierde todos sus dispositivos WebGPU.
+
 ## Red y firewall
 
 - El contenedor puede estar unido a redes Docker compartidas; los servicios se
