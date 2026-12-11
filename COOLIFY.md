@@ -237,7 +237,8 @@ Coolify / proyecto KryonMU / entorno development
    ```
 
 2. **Crea el recurso del stack de desarrollo** con el compose del repo
-   `open-mu` (`docker-compose.dev.coolify.yml`). Ese archivo construye `openmu`
+   `open-mu` (`/deploy/kryonmu/docker-compose.dev.yml`; el de producción está al
+   lado, en `docker-compose.prod.yml`). Ese archivo construye `openmu`
    en el servidor, usa un volumen `pgdata-dev` propio y publica la imagen del
    proxy desde GHCR con un tag inmutable (`PROXY_TAG`). No reutiliza el
    `pgdata` ni las credenciales de producción.
