@@ -198,10 +198,9 @@ Coolify no puede montar una carpeta del host, pero `REPOS` sí funciona dentro d
 un recurso: cada repo se clona en `/workspace/<nombre>`.
 
 ```dotenv
-PROJECT_NAME=kryonmu
-REPOS=open-mu=https://github.com/pedrogmz/open-mu.git mu-main=https://github.com/pedrogmz/mu-main.git open-mu-browser-proxy=https://github.com/pedrogmz/open-mu-browser-proxy.git
+REPOS=api=https://github.com/usuario/api.git web=https://github.com/usuario/web.git|develop
 REPO_BRANCH=main
-REPO_SUBMODULES=1
+REPO_SUBMODULES=0
 ```
 
 Deja `REPO_URL` vacío (si defines `REPOS`, se ignora `REPO_URL`). Formato de
@@ -211,70 +210,66 @@ Limitaciones:
 
 - Solo tendrás lo que está en Git. No habrá `.env`, certificados, WASM
   compilado, `node_modules` ni carpetas de datos privadas.
-- Si el proyecto los necesita (es el caso de `open-mu-browser-proxy` +
-  `mu-main` + `kryon-client-private-data`), trabaja en local con
+- Si el proyecto los necesita, trabaja en local con
   `docker-compose.host.yml`, o prepara una imagen/repo que incluya esos datos.
 - Para aislamiento real entre proyectos, sigue usando un recurso por proyecto.
 
-## Stack de desarrollo compartido (red `kryonmu-dev`)
+## Stack de desarrollo compartido (red externa)
 
 Patrón para que Claude compile y pruebe un proyecto que necesita servicios
-aparte (base de datos, servidor, proxy) sin montar el socket de Docker.
+aparte (base de datos, API, web) sin montar el socket de Docker: el stack de
+desarrollo corre en su propio recurso de Coolify y los dos comparten una red
+Docker externa.
 
 ```
-Coolify / proyecto KryonMU / entorno development
-├─ Recurso "kryonmu-dev"  (Docker Compose, repo open-mu)
-│    postgres + openmu (build desde src/) + proxy (imagen GHCR)
-│    red externa: kryonmu-dev
-└─ Recurso "claude-docker:mu-main-fork" (este repo)
-     red: <su red> + kryonmu-dev
+Coolify / tu proyecto / entorno development
+├─ Recurso "mi-stack-dev"  (Docker Compose de tu proyecto)
+│    postgres + api + web
+│    red externa: mi-stack-dev
+└─ Recurso "claude-docker" (este repo)
+     red: <su red> + mi-stack-dev
 ```
 
 1. **Crea la red una vez** en el servidor (SSH):
 
    ```sh
-   docker network create kryonmu-dev
+   docker network create mi-stack-dev
    ```
 
-2. **Crea el recurso del stack de desarrollo** con el compose del repo
-   `open-mu` (`docker-compose.dev.coolify.yml`). Ese archivo construye `openmu`
-   en el servidor, usa un volumen `pgdata-dev` propio y publica la imagen del
-   proxy desde GHCR con un tag inmutable (`PROXY_TAG`). No reutiliza el
-   `pgdata` ni las credenciales de producción.
+2. **Une el stack de desarrollo** a esa red: en su compose, declara la red como
+   `external: true` y añádela a los servicios que Claude debe alcanzar. Usa
+   volúmenes y credenciales propios de desarrollo, no los de producción.
 
-3. **Conecta el recurso de Claude** a la misma red. En `docker-compose.coolify.yml`
-   ya está el bloque `networks.dev` (nombre configurable con `DEV_NETWORK`,
-   por defecto `kryonmu-dev`). Define además:
+3. **Conecta el recurso de Claude** a la misma red. En
+   `docker-compose.coolify.yml` descomenta el bloque `networks` del servicio y
+   la sección `networks` del final, y define:
 
    ```dotenv
-   DEV_NETWORK=kryonmu-dev
-   FORWARD_PORTS=8085=proxy:8085 8090=openmu:8080
+   DEV_NETWORK=mi-stack-dev
+   FORWARD_PORTS=8080=web:8080 5000=api:5000
    ```
 
    Con eso, dentro del contenedor:
 
    ```sh
-   curl http://proxy:8085/healthz
-   curl http://openmu:8080
-   # Usuario/clave: SERVICE_USER_POSTGRES / SERVICE_PASSWORD_POSTGRES del
-   # recurso dev (pestaña Environment Variables de Coolify).
-   psql -h postgres -U <SERVICE_USER_POSTGRES> -d openmu
+   curl http://api:5000/health
+   psql -h postgres -U <usuario> -d <base_de_datos>
    ```
 
-   y el navegador abre `http://localhost:8085` (contexto seguro, con WebGPU)
-   aunque el proxy viva en otra red.
+   y el navegador abre `http://localhost:8080` (contexto seguro, con WebGPU)
+   aunque la web viva en otra red.
 
-4. **Redeploy** del recurso de Claude para reconstruir la imagen (trae .NET SDK
-   y Chromium). No hace falta `docker.sock`: Claude no levanta el stack, solo lo
-   consume.
+4. **Redeploy** del recurso de Claude. No hace falta `docker.sock`: Claude no
+   levanta el stack, solo lo consume.
 
 El firewall de egreso permite las subredes de las redes Docker a las que está
 unido el contenedor y los dominios de NuGet, así que `dotnet restore` funciona
 sin abrir la salida a Internet.
 
-> Si no usas esta red, borra el bloque `networks` del servicio y la sección
-> `networks` del final de `docker-compose.coolify.yml`; si no, el deploy falla
-> porque la red externa no existe.
+> Si un fork necesita más cambios propios (bind mounts del host, otra red),
+> mantenlos en una rama aparte y apunta el recurso de Coolify a esa rama y a su
+> compose; así `main` sigue siendo genérica y puedes traer sus mejoras con un
+> merge.
 
 ## Variables de referencia
 
@@ -283,7 +278,7 @@ sin abrir la salida a Internet.
 | `REPO_URL` | Sí (o `REPOS`) | Repo que se clona en `/workspace`. |
 | `REPOS` | Sí (o `REPO_URL`) | Varios repos en `/workspace/<nombre>`; formato `[nombre=]url[|rama]`. |
 | `REPO_BRANCH` | No (`main`) | Rama inicial del clone (se aplica a `REPO_URL` y a `REPOS`). |
-| `REPO_SUBMODULES` | No (`0`) | `1` clona también los submódulos (necesario para `mu-main`). |
+| `REPO_SUBMODULES` | No (`0`) | `1` clona también los submódulos (para repos con submódulos). |
 | `GIT_AUTHOR_NAME` / `GIT_AUTHOR_EMAIL` | Recomendado | Identidad de los commits; sin esto `git commit` falla. |
 | `CLAUDE_CODE_OAUTH_TOKEN` | Una de las dos | Token de larga duración de tu plan. |
 | `ANTHROPIC_API_KEY` | Una de las dos | Facturación por API. |
@@ -294,8 +289,8 @@ sin abrir la salida a Internet.
 | `NODE_VERSION` | No (`22`) | Solo Opción A. |
 | `DOTNET_SDK_CHANNEL` | No (`10.0`) | Canal del SDK de .NET a instalar. |
 | `USER_UID` / `USER_GID` | No (`1000`) | Solo Opción A; normalmente no hace falta en Coolify. |
-| `DEV_NETWORK` | No (`kryonmu-dev`) | Red Docker externa compartida con el stack de desarrollo. |
-| `FORWARD_PORTS` | No | `puerto=host:puerto` para el navegador; p. ej. `8085=proxy:8085`. |
+| `DEV_NETWORK` | Solo con la red compartida | Red Docker externa compartida con el stack de desarrollo (hay que descomentar el bloque `networks`). |
+| `FORWARD_PORTS` | No | `puerto=host:puerto` para el navegador; p. ej. `8080=web:8080`. |
 | `BROWSER_PATH` | No (`/usr/bin/chromium`) | Binario que usan los scripts E2E. |
 
 Marca como **Locked** al menos: `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`,
