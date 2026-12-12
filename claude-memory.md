@@ -27,10 +27,10 @@ WebGPU solo existe en contextos seguros (`https://` o `localhost`). Si el
 servicio web vive en otra red Docker, `FORWARD_PORTS` lo publica en loopback:
 
 ```dotenv
-FORWARD_PORTS="8085=proxy:8085 8090=openmu:8080"
+FORWARD_PORTS="8080=web:8080 5000=api:5000"
 ```
 
-Asi el navegador abre `http://localhost:8085` y conserva WebGPU. Los scripts
+Asi el navegador abre `http://localhost:8080` y conserva WebGPU. Los scripts
 E2E suelen usar Chromium por CDP en el puerto 9222; ejecutalos de uno en uno.
 
 Para pintar en un canvas WebGPU, lanza Chromium con estos flags:

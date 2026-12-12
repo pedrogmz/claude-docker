@@ -2,14 +2,14 @@
 #
 # Uso (desde este directorio):
 #   docker compose -f docker-compose.yml -f docker-compose.host.yml \
-#     --env-file projects/kryonmu.env up -d --build
+#     --env-file projects/multi-repo.env up -d --build
 #   docker compose -f docker-compose.yml -f docker-compose.host.yml \
-#     --env-file projects/kryonmu.env exec claude claude
+#     --env-file projects/multi-repo.env exec claude claude
 #
 # HOST_WORKSPACE debe ser una ruta absoluta del host. Se monta como /workspace
 # y sustituye el volumen "workspace" del compose base, asi que los cambios que
 # haga Claude se ven directamente en el host. En Windows usa barras normales:
-#   HOST_WORKSPACE=C:/Users/TU_USUARIO/Documents/KryonMU
+#   HOST_WORKSPACE=C:/Users/TU_USUARIO/Documents/mis-proyectos
 services:
   claude:
     volumes:

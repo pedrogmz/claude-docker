@@ -5,7 +5,7 @@ FROM node:${NODE_VERSION}-bookworm-slim
 ARG CLAUDE_CODE_VERSION=latest
 ARG USER_UID=1000
 ARG USER_GID=1000
-# .NET SDK channel installed for building/testing projects (e.g. OpenMU).
+# .NET SDK channel installed for building/testing projects (e.g. ASP.NET apps).
 # Override at build time with --build-arg DOTNET_SDK_CHANNEL=9.0 if needed.
 ARG DOTNET_SDK_CHANNEL=10.0
 

@@ -71,8 +71,8 @@ for domain in \
 done
 
 # Permite las redes Docker a las que esta unido el contenedor (la red de su
-# propio recurso y cualquier red compartida, como kryonmu-dev). Asi puede
-# alcanzar servicios hermanos por nombre: proxy, postgres, openmu...
+# propio recurso y cualquier red compartida, como una red de desarrollo). Asi puede
+# alcanzar servicios hermanos por nombre: web, api, postgres...
 while read -r iface_subnet; do
     [ -n "$iface_subnet" ] || continue
     echo "[firewall] permitiendo red local ${iface_subnet}"

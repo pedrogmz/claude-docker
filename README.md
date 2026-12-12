@@ -25,7 +25,7 @@ claude-docker/
 ├─ COOLIFY.md                    # guia de despliegue en Coolify
 ├─ projects/
 │  ├─ visual-studio-code.env     # ejemplo de configuracion de un proyecto
-│  └─ kryonmu.env                # ejemplo: varios repos montados del host
+│  └─ multi-repo.env             # ejemplo: varios repos montados del host
 └─ .dockerignore
 ```
 
@@ -141,7 +141,7 @@ borrarlos: añade `-v` (destructivo).
 - `entrypoint.sh` clona `REPO_URL` en `/workspace` o cada entrada de `REPOS` en
   `/workspace/<nombre>`, solo si esa carpeta aún no tiene un checkout. Con
   `HOST_WORKSPACE` no clona nada: usa la carpeta montada tal cual.
-- `REPO_SUBMODULES=1` añade `--recurse-submodules` (necesario para `mu-main`).
+- `REPO_SUBMODULES=1` añade `--recurse-submodules` (para repos con submódulos).
 - `GIT_AUTHOR_NAME` / `GIT_AUTHOR_EMAIL` configuran la identidad de los commits.
 - `GITHUB_TOKEN` se usa como credential helper HTTPS y por `gh`, sin escribirlo
   a disco. Para repos privados por SSH, descomenta el volumen de `${SSH_DIR}` en
@@ -163,16 +163,16 @@ entorno limpio y reproducible.
 ### Opción A: montar una carpeta del host (varios repos a la vez)
 
 Útil cuando ya tienes los repos clonados y quieres que Claude vea la misma
-estructura que tú. En `KryonMU`, por ejemplo, los proyectos se necesitan como
-hermanos: `open-mu-browser-proxy` compila desde `../open-mu/src` y
-`mu-main/build-wasm.ps1` lee `../kryon-client-private-data` por defecto.
+estructura que tú. Es lo habitual cuando los proyectos se necesitan como
+hermanos: por ejemplo, `web` compila contra `../api` o lee datos de
+`../shared-data`, que no está en Git.
 
-El repo incluye `projects/kryonmu.env` como ejemplo. Ajusta `HOST_WORKSPACE` a
-tu ruta:
+El repo incluye `projects/multi-repo.env` como ejemplo. Ajusta `HOST_WORKSPACE`
+a tu ruta:
 
 ```dotenv
-PROJECT_NAME=kryonmu
-HOST_WORKSPACE=C:/Users/Poisson/Documents/KryonMU
+PROJECT_NAME=multi-repo
+HOST_WORKSPACE=C:/Users/TU_USUARIO/Documents/mis-proyectos
 REPO_URL=
 GIT_AUTHOR_NAME=Tu Nombre
 GIT_AUTHOR_EMAIL=tu@email.com
@@ -184,23 +184,22 @@ mount:
 
 ```powershell
 docker compose -f docker-compose.yml -f docker-compose.host.yml `
-  --env-file projects/kryonmu.env up -d --build
+  --env-file projects/multi-repo.env up -d --build
 
 docker compose -f docker-compose.yml -f docker-compose.host.yml `
-  --env-file projects/kryonmu.env exec claude claude
+  --env-file projects/multi-repo.env exec claude claude
 ```
 
 Dentro del contenedor, `/workspace` es tu carpeta:
 
 ```
-/workspace/open-mu
-/workspace/mu-main
-/workspace/open-mu-browser-proxy
-/workspace/kryon-client-private-data
+/workspace/api
+/workspace/web
+/workspace/shared-data
 ```
 
 Ventajas: no hay que clonar ni copiar nada, se conservan `.env`, certificados,
-WASM compilado, `node_modules`, etc., y Claude puede trabajar en los tres
+artefactos compilados, `node_modules`, etc., y Claude puede trabajar en todos los
 proyectos en la misma sesión. Ten en cuenta que Claude ve **todo** lo que haya en
 esa carpeta (incluidos datos privados y logs) y que en Windows el bind mount es
 más lento que un volumen. El firewall sigue activo.
@@ -211,19 +210,18 @@ Si prefieres un workspace limpio dentro del volumen, define `REPOS` en el env en
 lugar de `REPO_URL`:
 
 ```dotenv
-PROJECT_NAME=kryonmu
-REPOS="open-mu=https://github.com/pedrogmz/open-mu.git mu-main=https://github.com/pedrogmz/mu-main.git open-mu-browser-proxy=https://github.com/pedrogmz/open-mu-browser-proxy.git"
+PROJECT_NAME=mi-proyecto
+REPOS="api=https://github.com/usuario/api.git web=https://github.com/usuario/web.git|develop"
 REPO_BRANCH=main
-REPO_SUBMODULES=1
+REPO_SUBMODULES=0
 ```
 
-El entrypoint los clona en `/workspace/open-mu`, `/workspace/mu-main` y
-`/workspace/open-mu-browser-proxy`. Formato de cada entrada:
-`[nombre=]url[|rama]`; si omites el nombre se usa el del repo. `REPO_SUBMODULES=1`
-es necesario para `mu-main`.
+El entrypoint los clona en `/workspace/api` y `/workspace/web` (este último en la
+rama `develop`). Formato de cada entrada: `[nombre=]url[|rama]`; si omites el
+nombre se usa el del repo. Pon `REPO_SUBMODULES=1` si algún repo usa submódulos.
 
-Limitación: solo se clona lo que está en Git. No tendrás el `.env` del proxy,
-`certs/`, el WASM compilado, `node_modules/` ni `kryon-client-private-data`; si
+Limitación: solo se clona lo que está en Git. No tendrás archivos `.env`,
+certificados, artefactos compilados, `node_modules/` ni carpetas de datos; si
 los necesitas, usa la Opción A. `REPOS` y `REPO_URL` no se combinan: si defines
 `REPOS`, `REPO_URL` se ignora.
 
@@ -245,11 +243,11 @@ WebGPU solo existe en contextos seguros (`https://` o `localhost`). Si el
 servicio web vive en otra red Docker, reenvía su puerto a loopback:
 
 ```dotenv
-FORWARD_PORTS=8085=proxy:8085 8090=openmu:8080
+FORWARD_PORTS=8080=web:8080 5000=api:5000
 ```
 
 El entrypoint arranca `socat` y el navegador puede abrir
-`http://localhost:8085`. En Linux, Chromium usa por defecto
+`http://localhost:8080`. En Linux, Chromium usa por defecto
 `--enable-unsafe-webgpu --use-angle=swiftshader --enable-unsafe-swiftshader
 --enable-features=Vulkan --use-vulkan=swiftshader`; en Windows los scripts usan Edge con D3D11.
 
@@ -265,7 +263,7 @@ Ejemplo mínimo de comprobación de WebGPU:
 chromium --headless=new --no-sandbox --disable-dev-shm-usage \
   --enable-unsafe-webgpu --use-angle=swiftshader --enable-unsafe-swiftshader \
   --enable-features=Vulkan --use-vulkan=swiftshader \
-  --virtual-time-budget=8000 --dump-dom http://localhost:8085
+  --virtual-time-budget=8000 --dump-dom http://localhost:8080
 ```
 
 ## Memoria del entorno

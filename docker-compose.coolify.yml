@@ -1,6 +1,6 @@
 # Variante para Coolify: Application con Build Pack "Docker Compose".
 #
-#   Base Directory:          /claude-docker
+#   Base Directory:          /
 #   Docker Compose Location: docker-compose.coolify.yml
 #
 # No fijamos "name:" ni "image:". Coolify ya crea un proyecto de Compose
@@ -37,7 +37,7 @@ services:
       # Modo multi-repo: cada repo en /workspace/<nombre>.
       REPOS: ${REPOS:-}
       REPO_BRANCH: ${REPO_BRANCH:-main}
-      # 1 = clona submodulos (necesario para mu-main).
+      # 1 = clona submodulos (si el repo usa submodulos).
       REPO_SUBMODULES: ${REPO_SUBMODULES:-0}
       GIT_AUTHOR_NAME: ${GIT_AUTHOR_NAME:-}
       GIT_AUTHOR_EMAIL: ${GIT_AUTHOR_EMAIL:-}
@@ -53,7 +53,7 @@ services:
       ENABLE_FIREWALL: ${ENABLE_FIREWALL:-1}
       TERM: xterm-256color
       # Reenvios locales para el navegador (contexto seguro -> WebGPU), p. ej.
-      # "8085=proxy:8085". Requiere estar en la red DEV_NETWORK.
+      # "8080=web:8080". El host debe ser alcanzable (p. ej. por DEV_NETWORK).
       FORWARD_PORTS: ${FORWARD_PORTS:-}
       BROWSER_PATH: ${BROWSER_PATH:-/usr/bin/chromium}
     volumes:
@@ -61,19 +61,15 @@ services:
       - claude-config:/home/claude/.claude
       - npm-cache:/home/claude/.npm
       - nuget-cache:/home/claude/.nuget/packages
-      # Carpeta del host compartida con el proxy de kryonmu-dev: el cliente WASM
-      # que publica mu-main/scripts/publish-wasm-dev.sh. Creala una vez en el
-      # host con permisos para el UID de claude:
-      #   mkdir -p /data/kryonmu-dev/wasm-client && chown 1000:1000 /data/kryonmu-dev/wasm-client
-      - /data/kryonmu-dev/wasm-client:/wasm-client
-    # Red compartida con el stack de desarrollo (KryonMU). Creala una vez en el
-    # host con `docker network create kryonmu-dev`. Si no la usas, borra este
-    # bloque y la seccion `networks` del final.
-    networks:
-      default:
-      dev:
-        aliases:
-          - claude
+    # Opcional: red compartida con otro stack (base de datos, API, web...) para
+    # alcanzar sus servicios por nombre. Creala una vez en el host con
+    # `docker network create <nombre>`, define DEV_NETWORK y descomenta este
+    # bloque y la seccion `networks` del final. Ver COOLIFY.md.
+    # networks:
+    #   default:
+    #   dev:
+    #     aliases:
+    #       - claude
     # Necesarias para init-firewall.sh. Si tu servidor no las soporta o usas
     # proxy corporativo, pon ENABLE_FIREWALL=0.
     cap_add:
@@ -86,7 +82,7 @@ volumes:
   npm-cache:
   nuget-cache:
 
-networks:
-  dev:
-    external: true
-    name: ${DEV_NETWORK:-kryonmu-dev}
+# networks:
+#   dev:
+#     external: true
+#     name: ${DEV_NETWORK:?Define DEV_NETWORK}

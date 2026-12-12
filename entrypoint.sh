@@ -4,7 +4,7 @@
 #
 # Modos de workspace:
 #   - REPOS: varios repos clonados en subcarpetas de /workspace.
-#       REPOS="open-mu=https://github.com/user/open-mu.git mu-main=https://github.com/user/mu-main.git"
+#       REPOS="api=https://github.com/user/api.git web=https://github.com/user/web.git"
 #     Formato de cada entrada: [nombre=]url[|rama]. Si se omite el nombre se
 #     deriva del repo. REPO_BRANCH es la rama por defecto.
 #   - REPO_URL: un unico repo clonado directamente en /workspace (compatibilidad).
@@ -42,7 +42,7 @@ add_safe_dir() {
 
 # Git puede ver el workspace como "dubious ownership" en bind mounts.
 add_safe_dir /workspace
-# Con un bind mount, los repos suelen ser subcarpetas (KryonMU/open-mu, etc.).
+# Con un bind mount, los repos suelen ser subcarpetas (mi-proyecto/api, mi-proyecto/web...).
 for d in /workspace/*/; do
     if [ -e "$d/.git" ]; then
         add_safe_dir "${d%/}"
@@ -143,7 +143,7 @@ fi
 # por coma o espacio. Sirven para que el navegador del contenedor use
 # http://localhost:<puerto> (contexto seguro: WebGPU solo existe ahi o en
 # HTTPS) mientras el servicio real vive en otra red Docker.
-#   FORWARD_PORTS="8085=proxy:8085 8090=openmu:8080"
+#   FORWARD_PORTS="8080=web:8080 5000=api:5000"
 # Requiere socat (ya instalado en la imagen).
 if [ -n "${FORWARD_PORTS:-}" ]; then
     forwards="$(printf '%s' "$FORWARD_PORTS" | tr ',;' '  ')"
