@@ -1,0 +1,90 @@
+# Compose de Coolify para KryonMU (rama `kryonmu`). Ver KRYONMU.md.
+#
+#   Rama:                    kryonmu
+#   Base Directory:          /
+#   Docker Compose Location: /docker-compose.kryonmu.yml
+#
+# Es docker-compose.coolify.yml de main mas lo propio de KryonMU: la red
+# externa kryonmu-dev (stack open-mu:dev) y la carpeta compartida del cliente
+# WASM. Si cambias algo generico, hazlo en main y trae el cambio con un merge.
+
+services:
+  claude:
+    build:
+      context: .
+      args:
+        NODE_VERSION: ${NODE_VERSION:-22}
+        CLAUDE_CODE_VERSION: ${CLAUDE_CODE_VERSION:-latest}
+        USER_UID: ${USER_UID:-1000}
+        USER_GID: ${USER_GID:-1000}
+        DOTNET_SDK_CHANNEL: ${DOTNET_SDK_CHANNEL:-10.0}
+    init: true
+    working_dir: /workspace
+    restart: unless-stopped
+    # Coolify reinicia el contenedor en cada deploy; el entrypoint detecta el
+    # checkout existente y no vuelve a clonar.
+    command: ["sleep", "infinity"]
+    healthcheck:
+      test: ["CMD", "claude", "--version"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    environment:
+      # Modo clasico: un repo en /workspace.
+      REPO_URL: ${REPO_URL:-}
+      # Modo multi-repo: cada repo en /workspace/<nombre>.
+      REPOS: ${REPOS:-}
+      REPO_BRANCH: ${REPO_BRANCH:-main}
+      # 1 = clona submodulos (necesario para mu-main).
+      REPO_SUBMODULES: ${REPO_SUBMODULES:-0}
+      GIT_AUTHOR_NAME: ${GIT_AUTHOR_NAME:-}
+      GIT_AUTHOR_EMAIL: ${GIT_AUTHOR_EMAIL:-}
+      # Token con permiso de lectura/escritura sobre REPO_URL (si es privado)
+      # y para que `gh` funcione.
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GH_TOKEN: ${GH_TOKEN:-}
+      # Autenticacion de Claude: usa una de las dos.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+      CLAUDE_CONFIG_DIR: /home/claude/.claude
+      DISABLE_AUTOUPDATER: "1"
+      ENABLE_FIREWALL: ${ENABLE_FIREWALL:-1}
+      TERM: xterm-256color
+      # Reenvios locales para el navegador (contexto seguro -> WebGPU), p. ej.
+      # "8085=proxy:8085". Requiere estar en la red DEV_NETWORK.
+      FORWARD_PORTS: ${FORWARD_PORTS:-}
+      BROWSER_PATH: ${BROWSER_PATH:-/usr/bin/chromium}
+    volumes:
+      - workspace:/workspace
+      - claude-config:/home/claude/.claude
+      - npm-cache:/home/claude/.npm
+      - nuget-cache:/home/claude/.nuget/packages
+      # Carpeta del host compartida con el proxy de kryonmu-dev: el cliente WASM
+      # que publica mu-main/scripts/publish-wasm-dev.sh. Creala una vez en el
+      # host con permisos para el UID de claude:
+      #   mkdir -p /data/kryonmu-dev/wasm-client && chown 1000:1000 /data/kryonmu-dev/wasm-client
+      - /data/kryonmu-dev/wasm-client:/wasm-client
+    # Red compartida con el stack de desarrollo (KryonMU). Creala una vez en el
+    # host con `docker network create kryonmu-dev`. Si no la usas, borra este
+    # bloque y la seccion `networks` del final.
+    networks:
+      default:
+      dev:
+        aliases:
+          - claude
+    # Necesarias para init-firewall.sh. Si tu servidor no las soporta o usas
+    # proxy corporativo, pon ENABLE_FIREWALL=0.
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+
+volumes:
+  workspace:
+  claude-config:
+  npm-cache:
+  nuget-cache:
+
+networks:
+  dev:
+    external: true
+    name: ${DEV_NETWORK:-kryonmu-dev}
