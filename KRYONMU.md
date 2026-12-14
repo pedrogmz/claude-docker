@@ -88,8 +88,13 @@ docker compose -f docker-compose.yml -f docker-compose.host.yml `
   --env-file projects/kryonmu.env up -d --build
 
 docker compose -f docker-compose.yml -f docker-compose.host.yml `
-  --env-file projects/kryonmu.env exec claude claude
+  --env-file projects/kryonmu.env exec claude tmux new -A -s claude claude
 ```
+
+Claude queda dentro de la sesión de tmux `claude`: cierra la terminal o pulsa
+`Ctrl+b` y luego `d` para salir sin cerrarla, y repite el mismo comando para
+volver. En Coolify (Terminal o SSH al servidor) el comando es
+`docker exec -it <container> tmux new -A -s claude claude`.
 
 Ajusta `HOST_WORKSPACE` en `projects/kryonmu.env` a tu ruta. Dentro del
 contenedor quedan `/workspace/open-mu`, `/workspace/mu-main`,
