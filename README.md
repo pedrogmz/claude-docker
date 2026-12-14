@@ -116,7 +116,11 @@ Los comandos de ejemplo usan `projects/visual-studio-code.env`; cambia la
 ruta por la de tu proyecto:
 
 ```powershell
-# Sesión persistente (contenedor ya levantado)
+# Sesión persistente en tmux: sobrevive aunque cierres la terminal.
+# Si ya existe se reengancha; salir sin cerrarla: Ctrl+b y luego d
+docker compose --env-file projects/visual-studio-code.env exec claude tmux new -A -s claude claude
+
+# Sesión directa (se cierra al cerrar la terminal; retómala con claude --continue)
 docker compose --env-file projects/visual-studio-code.env exec claude claude
 
 # Sesión puntual, se borra al salir (comparte workspace y config)
