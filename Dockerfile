@@ -36,6 +36,7 @@ RUN apt-get update \
         ripgrep \
         socat \
         sudo \
+        tmux \
         unzip \
     && rm -rf /var/lib/apt/lists/*
 

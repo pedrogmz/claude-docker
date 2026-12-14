@@ -42,19 +42,25 @@ cd claude-docker
 2. Selecciona el contenedor `claude` y ejecuta:
 
    ```sh
-   claude
+   tmux new -A -s claude claude
    ```
 
 Para sesiones largas o para pegar texto cómodamente, es mejor SSH al servidor:
 
 ```sh
 docker ps --filter name=<nombre-del-recurso>
-docker exec -it <container> claude
+docker exec -it <container> tmux new -A -s claude claude
 ```
 
+Claude corre dentro de una sesión de tmux llamada `claude`, así que sigue vivo
+aunque cierres el terminal o se corte la conexión. El mismo comando crea la
+sesión si no existe y se reengancha a ella si ya existe. Para salir sin
+cerrarla pulsa `Ctrl+b` y luego `d`.
+
 El TUI funciona en el terminal web, pero SSH da mejor experiencia con atajos,
-scroll y pegado. Si se corta la sesión, dentro del contenedor puedes retomarla
-con `claude --continue` (las sesiones viven en el volumen `claude-config`).
+scroll y pegado. Si el contenedor se reinicia, tmux muere con él; retoma la
+conversación con `claude --continue` (las sesiones viven en el volumen
+`claude-config`).
 
 Para lanzar algo sin TUI:
 
